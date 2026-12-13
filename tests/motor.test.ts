@@ -31,6 +31,9 @@ beforeAll(async () => {
     mkdirSync(dirname(join(padre, f)), { recursive: true });
     cpSync(join(raiz, f), join(padre, f));
   }
+  // La simulación parte siempre de la v1.0.0, sea cual sea la versión real del motor.
+  const manifiesto = join(padre, 'motor.json');
+  writeFileSync(manifiesto, readFileSync(manifiesto, 'utf8').replace(/"version":\s*"[^"]+"/, '"version": "1.0.0"'));
   git(padre, 'init', '--quiet', '--initial-branch=main');
   git(padre, 'add', '-A');
   git(padre, 'commit', '--quiet', '-m', 'Padre');
