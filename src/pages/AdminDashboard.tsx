@@ -10,6 +10,7 @@ import AdminHistory from '../features/admin/AdminHistory';
 import AdminPrinterSettings from '../features/admin/AdminPrinterSettings';
 import AdminSchedule from '../features/admin/AdminSchedule';
 import AdminBusiness from '../features/admin/AdminBusiness';
+import AdminQR from '../features/admin/AdminQR';
 import { api } from '../lib/apiClient';
 import { usePWAInstall } from '../hooks/usePWAInstall';
 import { useAdminUiStore } from '../store/adminUiStore';
@@ -442,6 +443,21 @@ export default function AdminDashboard() {
               <span>Ajustes del Negocio</span>
             </button>
 
+            {/* 10. Códigos QR: carta, mesas y kiosko (motor 1.1.0) */}
+            <button
+              onClick={() => handleSelectTab('qr')}
+              className={`w-full flex items-center gap-3 px-3.5 py-2.5 rounded-xl font-bold text-xs uppercase tracking-wider transition-all ${
+                activeTab === 'qr'
+                  ? 'bg-zinc-900 text-white shadow-xs font-black'
+                  : 'text-zinc-600 hover:bg-zinc-100 hover:text-zinc-900'
+              }`}
+            >
+              <svg className={`w-4 h-4 shrink-0 ${activeTab === 'qr' ? 'text-white' : 'text-zinc-500'}`} fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M4 4h6v6H4zM14 4h6v6h-6zM4 14h6v6H4zM14 14h2v2h-2zM18 18h2v2h-2zM14 18h2M18 14h2" />
+              </svg>
+              <span>Códigos QR</span>
+            </button>
+
             {/* Botón Instalar App PWA */}
             <div className="pt-3 mt-3 border-t border-zinc-200">
               <button 
@@ -550,7 +566,8 @@ export default function AdminDashboard() {
                  activeTab === 'analytics' ? 'Analítica' :
                  activeTab === 'printers' ? 'Impresoras' :
                  activeTab === 'schedule' ? 'Horarios' :
-                 activeTab === 'business' ? 'Ajustes Negocio' : 'Panel Control'}
+                 activeTab === 'business' ? 'Ajustes Negocio' :
+                 activeTab === 'qr' ? 'Códigos QR' : 'Panel Control'}
               </span>
             </div>
 
@@ -645,6 +662,7 @@ export default function AdminDashboard() {
           )}
           {activeTab === 'schedule' && <div className="h-full overflow-y-auto"><AdminSchedule /></div>}
           {activeTab === 'business' && <div className="h-full overflow-y-auto"><AdminBusiness /></div>}
+          {activeTab === 'qr' && <div className="h-full overflow-y-auto"><AdminQR /></div>}
         </div>
 
         {/* Mobile Bottom Navigation Bar */}

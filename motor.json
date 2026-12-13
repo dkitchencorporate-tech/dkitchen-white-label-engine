@@ -1,6 +1,6 @@
 {
   "$comentario": "Qué es del motor. Estas rutas solo las cambia el motor: en un repo de cliente se sustituyen enteras al actualizar y el CI rechaza ediciones locales. Todo lo demás (brands/<slug>/, cliente.json…) es del cliente y la sincronización nunca lo toca.",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "rutas": [
     ".env.example",
     ".github",

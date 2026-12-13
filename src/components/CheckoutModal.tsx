@@ -1,4 +1,4 @@
-﻿import { useState } from 'react';
+﻿import { useState, useEffect } from 'react';
 import { useCartStore } from '../store/cartStore';
 import { useAuthStore } from '../store/authStore';
 import { api } from '../lib/apiClient';
@@ -8,6 +8,7 @@ import { generateSafeUUID } from '../utils/uuid';
 import { useI18nStore } from '../store/i18nStore';
 import { useSettingsStore } from '../store/settingsStore';
 import { BRAND_CONFIG } from '../config/brandConfig';
+import { modoLocal, textoLocal } from '../lib/modoPedido';
 
 interface CheckoutModalProps {
   onClose: () => void;
@@ -19,7 +20,13 @@ export default function CheckoutModal({ onClose, onSuccess }: CheckoutModalProps
   const { t, tDynamic } = useI18nStore();
   const { items, getTotal, removeItem, kioskClientInfo, setKioskClientInfo } = useCartStore();
   const { user, profile, updateProfile } = useAuthStore();
-  const [deliveryMethod, setDeliveryMethod] = useState<'delivery' | 'pickup'>(BRAND_CONFIG.modulosActivos.domicilio ? 'delivery' : 'pickup');
+  // Modo híbrido: desde la mesa (QR) o el kiosko el pedido es «en el local»; si no, domicilio o recogida.
+  const [modo] = useState(modoLocal);
+  const [paraLlevar, setParaLlevar] = useState(false);
+  const [deliveryMethod, setDeliveryMethod] = useState<'delivery' | 'pickup' | 'local'>(
+    modo ? 'local' : BRAND_CONFIG.modulosActivos.domicilio ? 'delivery' : 'pickup'
+  );
+  const enLocal = deliveryMethod === 'local';
   // Misma clave en los reintentos de este pedido: el servidor nunca crea dos pedidos iguales.
   const [idempotencyKey] = useState(() => generateSafeUUID());
   const [clientName, setClientName] = useState(kioskClientInfo?.name || profile?.full_name || '');
@@ -57,6 +64,12 @@ export default function CheckoutModal({ onClose, onSuccess }: CheckoutModalProps
   // Pantalla de éxito para recogida (reemplaza la pantalla de tracking)
   const [isPickupSuccess, setIsPickupSuccess] = useState(false);
   const [pickupOrderId, setPickupOrderId] = useState<string | null>(null);
+  // Kiosko: tras confirmar, la pantalla vuelve sola al inicio para el siguiente cliente.
+  useEffect(() => {
+    if (!isPickupSuccess || modo?.tipo !== 'kiosko') return;
+    const t = window.setTimeout(() => window.location.reload(), 20000);
+    return () => window.clearTimeout(t);
+  }, [isPickupSuccess, modo]);
 
   const { deliveryFee, minOrderDelivery } = useSettingsStore();
   const subtotal = getTotal();
@@ -119,6 +132,7 @@ export default function CheckoutModal({ onClose, onSuccess }: CheckoutModalProps
 
     const finalDeliveryAddress = deliveryMethod === 'delivery'
       ? `${addressStreet}, Nº ${addressNumber}, CP ${addressCP}${addressNotes ? '. Notas: ' + addressNotes : ''}`
+      : enLocal ? textoLocal(modo, paraLlevar)
       : addressNotes ? `Recogida en el local. Notas: ${addressNotes}` : 'Recogida en el local';
 
     try {
@@ -143,7 +157,7 @@ export default function CheckoutModal({ onClose, onSuccess }: CheckoutModalProps
 
       const { orderId, order: fullOrder } = await api.post('/checkout', {
         client_name: clientName,
-        client_phone: clientPhone,
+        client_phone: clientPhone.trim(),
         delivery_address: finalDeliveryAddress,
         delivery_method: deliveryMethod,
         items: orderItems,
@@ -177,7 +191,7 @@ export default function CheckoutModal({ onClose, onSuccess }: CheckoutModalProps
 
       // Para recogida mostramos pantalla de confirmación interna;
       // para domicilio llamamos onSuccess directamente (va a tracking)
-      if (deliveryMethod === 'pickup') {
+      if (deliveryMethod === 'pickup' || enLocal) {
         setPickupOrderId(String(orderId));
         setIsPickupSuccess(true);
         useCartStore.getState().clearCart();
@@ -216,10 +230,16 @@ export default function CheckoutModal({ onClose, onSuccess }: CheckoutModalProps
             <h2 className="font-display font-black text-2xl text-brand-ink uppercase mb-3">✨ ¡Listo!
             </h2>
             <p className="text-gray-500 text-sm leading-relaxed mb-6">
-              Tu pedido ha sido recibido. <strong className="text-brand-ink">Ven a recogerlo al local</strong> en unos <strong className="text-brand-primaryHover">20–25 minutos</strong>.
+              {modo?.tipo === 'mesa' ? (
+                <>Tu pedido ha llegado a cocina. <strong className="text-brand-ink">Te lo llevamos a la mesa {modo.mesa}</strong>.</>
+              ) : modo?.tipo === 'kiosko' ? (
+                <>Tu pedido ha llegado a cocina. <strong className="text-brand-ink">Te llamamos por tu nombre</strong> cuando esté listo.</>
+              ) : (
+                <>Tu pedido ha sido recibido. <strong className="text-brand-ink">Ven a recogerlo al local</strong> en unos <strong className="text-brand-primaryHover">20–25 minutos</strong>.</>
+              )}
             </p>
             <div className="bg-white border border-gray-200 rounded-2xl p-4 mb-6 text-left space-y-1">
-              <p className="text-xs font-bold text-gray-500 uppercase tracking-widest">Dónde recoger</p>
+              <p className="text-xs font-bold text-gray-500 uppercase tracking-widest">{enLocal ? 'Dónde' : 'Dónde recoger'}</p>
               <p className="text-brand-ink font-bold text-sm">📍 {BRAND_CONFIG.name}</p>
               <p className="text-gray-500 text-xs">{BRAND_CONFIG.slogan}</p>
             </div>
@@ -416,6 +436,30 @@ export default function CheckoutModal({ onClose, onSuccess }: CheckoutModalProps
           {/* Método Entrega */}
           <div className="space-y-2.5 sm:space-y-3">
             <span className="font-display font-bold text-brand-ink text-sm uppercase tracking-wider block">{t('delivery_mode')}</span>
+            {modo ? (
+              <div className="dk-modo-local rounded-2xl border-2 border-brand-primary bg-brand-primary/10 p-4 space-y-3">
+                <p className="font-bold text-brand-ink text-sm">
+                  {modo.tipo === 'mesa' ? `🍽️ Pedido para la mesa ${modo.mesa}` : '🖥️ Pedido en el kiosko'}
+                </p>
+                <p className="text-xs text-gray-600">
+                  {modo.tipo === 'mesa' ? 'Va directo a cocina y te lo llevamos a la mesa. Pagas en el local.' : 'Va directo a cocina. Pagas en barra al recogerlo.'}
+                </p>
+                {modo.tipo === 'kiosko' && (
+                  <div className="grid grid-cols-2 gap-2">
+                    {[false, true].map((llevar) => (
+                      <button
+                        key={String(llevar)}
+                        type="button"
+                        onClick={() => setParaLlevar(llevar)}
+                        className={`rounded-xl px-3 py-3 text-sm font-bold border-2 ${paraLlevar === llevar ? 'border-brand-primary bg-white text-brand-ink' : 'border-transparent bg-white/60 text-gray-600'}`}
+                      >
+                        {llevar ? 'Para llevar' : 'Para tomar aquí'}
+                      </button>
+                    ))}
+                  </div>
+                )}
+              </div>
+            ) : (
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 sm:gap-3 font-medium">
               {BRAND_CONFIG.modulosActivos.domicilio && (
               <label onClick={() => setDeliveryMethod('delivery')} className={`flex items-center justify-between p-3.5 sm:p-4 rounded-2xl cursor-pointer shadow transition-all ${deliveryMethod === 'delivery' ? 'border-2 border-brand-primary bg-brand-primary/15' : 'border border-gray-200 bg-gray-50 hover:border-brand-primary'}`}>
@@ -440,6 +484,7 @@ export default function CheckoutModal({ onClose, onSuccess }: CheckoutModalProps
               </label>
               )}
             </div>
+            )}
           </div>
 
           {/* Datos de Envío */}
@@ -452,7 +497,7 @@ export default function CheckoutModal({ onClose, onSuccess }: CheckoutModalProps
                 <input type="text" value={clientName} onChange={e => setClientName(e.target.value)} placeholder={t('name_placeholder')} className="w-full bg-gray-50 border border-gray-200 rounded-2xl px-3.5 py-2.5 sm:py-3 text-brand-ink text-sm sm:text-sm focus:outline-none focus:border-brand-primary font-medium" />
               </div>
               <div>
-                <label className="block text-[10px] sm:text-[11px] font-bold text-gray-600 uppercase tracking-wider mb-1">{t('mobile_whatsapp')} <span className="text-red-500">*</span></label>
+                <label className="block text-[10px] sm:text-[11px] font-bold text-gray-600 uppercase tracking-wider mb-1">{t('mobile_whatsapp')} {enLocal ? <span className="text-gray-400 normal-case">(opcional)</span> : <span className="text-red-500">*</span>}</label>
                 <input type="tel" value={clientPhone} onChange={e => setClientPhone(e.target.value)} placeholder="Ej. 679 00 00 00" className="w-full bg-gray-50 border border-gray-200 rounded-2xl px-3.5 py-2.5 sm:py-3 text-brand-ink text-sm sm:text-sm focus:outline-none focus:border-brand-primary font-medium" />
               </div>
             </div>
@@ -476,7 +521,7 @@ export default function CheckoutModal({ onClose, onSuccess }: CheckoutModalProps
                   <input type="text" value={addressNotes} onChange={e => setAddressNotes(e.target.value)} placeholder="Ej. 2ºA, Timbre azul" className="w-full bg-gray-50 border border-gray-200 rounded-2xl px-3.5 py-2.5 sm:py-3 text-brand-ink text-sm sm:text-sm focus:outline-none focus:border-brand-primary font-medium" />
                 </div>
               </div>
-            ) : (
+            ) : enLocal ? null : (
               <div className="font-medium">
                 <label className="block text-[10px] sm:text-[11px] font-bold text-gray-600 uppercase tracking-wider mb-1">Notas para Recogida (Opcional)</label>
                 <input type="text" value={addressNotes} onChange={e => setAddressNotes(e.target.value)} placeholder="Ej. Recoge mi hermano Carlos" className="w-full bg-gray-50 border border-gray-200 rounded-2xl px-3.5 py-2.5 sm:py-3 text-brand-ink text-sm sm:text-sm focus:outline-none focus:border-brand-primary font-medium" />
@@ -632,7 +677,7 @@ export default function CheckoutModal({ onClose, onSuccess }: CheckoutModalProps
               <span className="font-display font-black text-2xl sm:text-3xl text-brand-ink whitespace-nowrap">{finalTotal.toFixed(2)}&nbsp;€</span>
             </div>
             <button
-              disabled={isProcessing || !clientName || !clientPhone || (deliveryMethod === 'delivery' && (!addressStreet || !addressNumber || !addressCP)) || (needsSmallOrderFee && !acceptSmallOrderFee) || (!isOpen && (!scheduledTime || scheduledTime === 'asap'))}
+              disabled={isProcessing || !clientName || (!enLocal && !clientPhone) || (deliveryMethod === 'delivery' && (!addressStreet || !addressNumber || !addressCP)) || (needsSmallOrderFee && !acceptSmallOrderFee) || (!isOpen && (!scheduledTime || scheduledTime === 'asap'))}
               onClick={handleCheckoutClick}
               className="bg-gradient-to-r from-brand-primaryHover to-brand-primaryHover hover:from-orange-600 hover:to-orange-700 text-white font-display font-bold px-8 py-4 rounded-2xl shadow-[0_15px_30px_-5px_rgb(var(--brand-primary-rgb)/0.4)] uppercase tracking-wider text-sm sm:text-sm transition-all hover:scale-105 shrink-0 disabled:opacity-50"
             >

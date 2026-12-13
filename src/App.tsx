@@ -3,6 +3,7 @@ import { usePWAInstall } from './hooks/usePWAInstall';
 import { useState, useEffect, useMemo, useRef, lazy, Suspense } from 'react';
 import CartDrawer from './components/CartDrawer';
 import CartBar from './components/CartBar';
+import ChipMesa from './components/ChipMesa';
 import UpsellModal from './components/UpsellModal';
 import CheckoutModal from './components/CheckoutModal';
 import UserModal from './components/UserModal';
@@ -334,6 +335,9 @@ function App() {
               </button>
             </div>
           )}
+
+          {/* Mesa (QR) o kiosko: aviso fijo */}
+          <ChipMesa />
 
           {/* Floating Cart Bar */}
           <CartBar onOpenUpsell={() => setIsUpsellOpen(true)} />

@@ -58,7 +58,8 @@ const lineaPedido = z.object({
 
 export const checkoutSchema = z.object({
   client_name: textoObligatorio(70),
-  client_phone: telefono,
+  // En la mesa o el kiosko el teléfono es opcional (motor 1.1.0); para domicilio y recogida, obligatorio.
+  client_phone: z.union([telefono, z.literal('')]),
   delivery_method: z.enum(['delivery', 'pickup', 'local']),
   delivery_address: z.union([texto(250), direccion]).optional().nullable(),
   items: z.array(lineaPedido).min(1).max(30),
@@ -69,6 +70,9 @@ export const checkoutSchema = z.object({
   scheduled_time: z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/).optional().nullable(),
   idempotency_key: uuid.optional().nullable(),
   source: z.enum(['web', 'kiosk']).optional().default('web')
+}).refine((d) => d.delivery_method === 'local' || d.client_phone !== '', {
+  message: 'Teléfono no válido',
+  path: ['client_phone']
 });
 
 export const reviewSchema = z.object({
